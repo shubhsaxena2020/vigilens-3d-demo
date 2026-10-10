@@ -35,10 +35,69 @@ const labelSystem = VigiLens.createLabelSystem(document.getElementById('labelOve
 
 window.addEventListener('resize', () => VigiLens.resizeHandler(camera, renderer));
 
+function syncCaption() {
+  const s = stateMachine.scenes[stateMachine.getCurrentIndex()];
+  document.getElementById('captionTitle').textContent = s.title;
+  document.getElementById('captionBody').textContent = s.body;
+}
+syncCaption();
+
+const btnPlay = document.getElementById('btnPlay');
+btnPlay.addEventListener('click', () => {
+  audio.unlock();
+  if (stateMachine.isPlaying()) {
+    stateMachine.stopAutoPlay();
+    btnPlay.textContent = '▶ Play Auto-Demo';
+  } else {
+    stateMachine.startAutoPlay();
+    btnPlay.textContent = '⏸ Pause Auto-Demo';
+  }
+});
+
+document.getElementById('btnNext').addEventListener('click', () => {
+  audio.unlock();
+  stateMachine.stopAutoPlay();
+  btnPlay.textContent = '▶ Play Auto-Demo';
+  stateMachine.next();
+  syncCaption();
+});
+
+document.getElementById('btnPrev').addEventListener('click', () => {
+  audio.unlock();
+  stateMachine.stopAutoPlay();
+  btnPlay.textContent = '▶ Play Auto-Demo';
+  stateMachine.prev();
+  syncCaption();
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  stateMachine.stopAutoPlay();
+  btnPlay.textContent = '▶ Play Auto-Demo';
+  stateMachine.showScene(0);
+  syncCaption();
+});
+
+let labelsVisible = true;
+const btnLabels = document.getElementById('btnLabels');
+btnLabels.addEventListener('click', () => {
+  labelsVisible = !labelsVisible;
+  labelSystem.setVisible(labelsVisible);
+  btnLabels.textContent = labelsVisible ? '🏷 Labels: On' : '🏷 Labels: Off';
+});
+
+document.getElementById('btnFullscreen').addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen();
+  } else {
+    document.exitFullscreen();
+  }
+});
+
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
   renderer.render(scene, camera);
   labelSystem.update(camera, renderer.domElement);
+  syncCaption();
 }
 animate();
