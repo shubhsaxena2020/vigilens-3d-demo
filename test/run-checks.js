@@ -25,11 +25,19 @@ function check(label, condition) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
   await page.goto(url);
-  await page.waitForTimeout(500);
-
   check('THREE loaded', (await page.evaluate(() => typeof window.THREE)) !== 'undefined');
   check('OrbitControls loaded', (await page.evaluate(() => typeof window.THREE.OrbitControls)) === 'function');
-  check('state machine exposed', await page.evaluate(() => !!window.__vigilens?.stateMachine));
+  check('GLTFLoader loaded', (await page.evaluate(() => typeof window.THREE.GLTFLoader)) === 'function');
+
+  // Model parsing (base64-embedded GLB, decoded + parsed in-memory) is async;
+  // wait for it rather than a fixed timeout.
+  let modelLoaded = true;
+  try {
+    await page.waitForFunction(() => !!window.__vigilens?.stateMachine, { timeout: 10000 });
+  } catch (e) {
+    modelLoaded = false;
+  }
+  check('state machine exposed (model loaded)', modelLoaded);
 
   for (let i = 0; i < 6; i++) {
     const idx = await page.evaluate(() => window.__vigilens.stateMachine.getCurrentIndex());

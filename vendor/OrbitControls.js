@@ -2,7 +2,11 @@
 // global script so it can run via file:// without hitting module-script
 // CORS restrictions. Reads EventDispatcher/MOUSE/etc. off the global THREE
 // object (loaded from vendor/three.min.js before this file) instead of
-// importing them.
+// importing them. Wrapped in an IIFE because top-level `const` in sibling
+// classic <script> tags shares one global lexical scope — without this,
+// two vendored files that both declare e.g. `const MathUtils` would crash
+// with "Identifier has already been declared" (hit this with GLTFLoader.js).
+(function () {
 const {
 	EventDispatcher,
 	MOUSE,
@@ -1420,3 +1424,4 @@ class OrbitControls extends EventDispatcher {
 }
 
 THREE.OrbitControls = OrbitControls;
+})();

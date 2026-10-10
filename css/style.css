@@ -9,6 +9,7 @@ html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 0,#142b
 .caption-box{position:absolute;left:50%;top:18px;transform:translateX(-50%);max-width:560px;background:#0e1d30ee;border:1px solid var(--line);border-radius:14px;padding:12px 18px;text-align:center;z-index:6}
 .caption-box b{color:var(--cyan);display:block;margin-bottom:4px}
 .caption-box p{margin:0;color:var(--muted);font-size:14px}
+.loading-notice{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--muted);font-size:14px;z-index:7}
 .control-bar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:7px;flex-wrap:nowrap;justify-content:center;z-index:6;max-width:98vw}
 .control-bar button{border:1px solid #3b6684;background:#112a43;color:#eaf5ff;border-radius:9px;padding:8px 11px;font-weight:700;cursor:pointer;font-size:12.5px;white-space:nowrap}
 .control-bar button#btnNext{background:var(--cyan);color:#07111f;border-color:var(--cyan)}
