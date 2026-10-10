@@ -22,11 +22,23 @@ const stateMachine = VigiLens.createStateMachine({
 
 window.__vigilens = { stateMachine, audio }; // exposed for Playwright testing
 
+const labelSystem = VigiLens.createLabelSystem(document.getElementById('labelOverlay'), [
+  { object3D: device.irPod, text: 'IR eye-blink sensor',
+    caption: 'Mounted beside the eye, it detects reflected infrared changes to estimate eye open/closed state.' },
+  { object3D: device.temple, text: 'ESP32 controller + battery temple',
+    caption: 'The brain: reads sensors, applies the alert rule, and controls outputs. Includes Bluetooth; a separate module is not needed.' },
+  { object3D: device.vibrationMotorMesh, text: 'Vibration motor',
+    caption: 'Provides a tactile warning in addition to the sound. Driven through a transistor or motor driver.' },
+  { object3D: device.phoneGroup, text: 'Phone (optional Bluetooth link)',
+    caption: 'Pairing alone does not deliver phone notifications. Local buzzer and vibration work even if the phone disconnects.' },
+]);
+
 window.addEventListener('resize', () => VigiLens.resizeHandler(camera, renderer));
 
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
   renderer.render(scene, camera);
+  labelSystem.update(camera, renderer.domElement);
 }
 animate();
