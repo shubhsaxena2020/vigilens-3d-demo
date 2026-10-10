@@ -93,9 +93,27 @@ document.getElementById('btnFullscreen').addEventListener('click', () => {
   }
 });
 
+const beamStart = new THREE.Vector3();
+const beamEnd = new THREE.Vector3();
+const beamMid = new THREE.Vector3();
+function updateBluetoothBeam() {
+  if (!device.btBeamMesh.visible) return;
+  device.temple.getWorldPosition(beamStart);
+  beamEnd.copy(device.phoneGroup.position);
+  beamMid.copy(beamStart).add(beamEnd).multiplyScalar(0.5);
+  const length = beamStart.distanceTo(beamEnd);
+  device.btBeamMesh.position.copy(beamMid);
+  device.btBeamMesh.scale.set(1, length, 1);
+  device.btBeamMesh.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    beamEnd.clone().sub(beamStart).normalize()
+  );
+}
+
 function animate() {
   requestAnimationFrame(animate);
   controls.update();
+  updateBluetoothBeam();
   renderer.render(scene, camera);
   labelSystem.update(camera, renderer.domElement);
   syncCaption();
