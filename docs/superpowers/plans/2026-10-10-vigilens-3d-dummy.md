@@ -10,6 +10,26 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-10-vigilens-3d-dummy-design.md`
 
+## Execution Correction (discovered during Task 1)
+
+Three.js r160 dropped the legacy global-script OrbitControls build, and
+`<script type="module">` is blocked by CORS on `file://` (breaks the
+"double-click `index.html`" requirement). Fix: `vendor/three.min.js`
+stays a classic global script (core Three.js still ships this); the ES
+module OrbitControls source was hand-converted to a classic script that
+reads `EventDispatcher`/`MOUSE`/etc. off the global `THREE` object and
+assigns `THREE.OrbitControls = OrbitControls` instead of `export`.
+Consequently every task below uses **classic `<script>` tags + a shared
+`window.VigiLens` namespace object**, not ES `import`/`export`. Each
+module file does `window.VigiLens = window.VigiLens || {};` then assigns
+`VigiLens.createScene = function (...) {...}` (etc.) instead of
+`export function createScene(...)`. `index.html` loads every file in
+dependency order via plain `<script src="...">` tags (vendor files, then
+scene-setup, mannequin, device, audio, state-machine, labels, then
+main.js last). All function names, parameters, and return shapes
+described in each task's "Interfaces" section are unchanged — only the
+export/import mechanism changes.
+
 ## Global Constraints
 
 - Zero internet dependency at runtime — all libraries vendored under `vendor/`, loaded via relative `<script>`/`import` paths, never a CDN URL.

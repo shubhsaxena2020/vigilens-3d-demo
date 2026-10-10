@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VigiLens — 3D Demo</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-canvas" id="appCanvas"></div>
+<div class="label-overlay" id="labelOverlay"></div>
+<div class="caption-box" id="captionBox">
+  <b id="captionTitle">Step 1 · Switch on and power the circuit</b>
+  <p id="captionBody">The switch connects the battery. The ESP32 starts and the LED turns on.</p>
+</div>
+<div class="control-bar">
+  <button id="btnPlay">▶ Play Auto-Demo</button>
+  <button id="btnPrev">← Previous step</button>
+  <button id="btnNext">Next step →</button>
+  <button id="btnReset">⟲ Reset</button>
+  <button id="btnLabels">🏷 Labels: On</button>
+  <button id="btnFullscreen">⛶ Fullscreen</button>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
