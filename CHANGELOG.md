@@ -33,6 +33,17 @@ All dates 2026-10-10.
   label's caption was overwritten on the very next animation frame by
   the per-frame step-caption sync, and turning off the alert didn't
   cancel an already-scheduled beep burst, leaving up to ~1.8s of
-  residual audio after a reset. See `KNOWN-ISSUES.md` for the full
-  disposition of every finding from both reviewers.
+  residual audio after a reset. Antigravity found several real
+  composition/UX defects, five of which were fixed: the glasses' temple
+  module pointed sideways like a wing instead of running backward along
+  the head (verified via the `BoxGeometry` axis it actually used), the
+  left temple arm was missing entirely, the lens rims were solid boxes
+  that fully occluded the eyelids behind them (so Step 3's eye-closure
+  state was invisible — confirmed by direct pixel comparison before the
+  fix), the control bar wrapped into two uneven rows on common
+  presenter-laptop resolutions (1366×768, 1280×800 — confirmed via
+  `getBoundingClientRect()`), and the component labels still overlapped
+  by 12px despite an earlier stagger fix. See `KNOWN-ISSUES.md` for the
+  full disposition of every finding from both reviewers, including what
+  was deferred and why.
 - **Documentation**: this 11-file set.

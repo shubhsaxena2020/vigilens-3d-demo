@@ -33,3 +33,39 @@ These are the product's own stated roadmap (pptx slide 11), not
   labeled as illustrative.
 - **VR/AR walkthrough**: a WebXR mode so a judge could view the glasses
   from inside a headset, if one is available at the expo.
+
+## Deferred from the Antigravity review pass
+
+Real, concrete suggestions from the multi-AI review (see
+`KNOWN-ISSUES.md` for the full disposition) that weren't fixed in this
+build pass because they're polish, not correctness defects:
+
+- **Sculpted bust instead of a capsule torso**: a tapered/faceted mesh
+  with a defined shoulder line and a smoother neck-to-torso transition,
+  instead of the current capsule-primitive silhouette.
+- **Leader lines for component labels**: draw a thin line (or an SVG
+  overlay) from each label chip to its actual 3D anchor point, and
+  offset the chips outward into empty background space so they never
+  sit directly over the glasses.
+- **Label occlusion culling**: hide a label when its anchor point is
+  behind the mannequin's own head mesh (currently only checked against
+  the camera's near/far plane, not against the head geometry).
+- **Step progress indicator**: a small 6-dot track or thin progress bar
+  above the control bar, so a judge can see at a glance which of the 6
+  steps is active without reading the caption text.
+- **"Close" affordance on a clicked label**: a small ✕ to explicitly
+  return to the current step's caption, rather than only being able to
+  get back to it by advancing/reversing the state machine.
+- **Visible timer countdown in step 3**: an animated circular or linear
+  fill showing the closure timer counting toward the alert threshold,
+  making the "ignores short blinks, only prolonged closure" logic
+  immediately legible without reading the caption.
+- **Visible vibration cue in step 4**: the real vibration-motor jitter
+  is a sub-millimeter mesh nudge, invisible at demo scale — a visible
+  pulse (expanding rings, or a brief frame-wide shake) would read better
+  in a loud expo hall where the buzzer may not be audible.
+- **Keyboard shortcuts**: arrow keys for next/prev, space for play/
+  pause, so a presenter could drive the demo from a wireless clicker
+  instead of the trackpad.
+- **Idle "booth attract loop"**: slow auto-rotate during playback when
+  unattended between judge visits, pausing on manual interaction.
