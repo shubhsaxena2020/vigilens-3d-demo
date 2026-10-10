@@ -1,0 +1,30 @@
+I have reviewed the 3D scene composition and presenter-facing UX for the VigiLens demo across multiple viewports (1920×1080, 1440×900, 1366×768, 1280×800) and camera angles (front, 45° 3/4 right, 90° right profile, -90° left profile, and top-down tilt). 
+
+The complete numbered review report has been written to:
+[2026-10-10-vigilens-3d-dummy-review-antigravity.md](file:///C:/Users/shubh/Projects/VigiLens-3D-Demo/docs/superpowers/plans/2026-10-10-vigilens-3d-dummy-review-antigravity.md)
+
+---
+
+### Key Findings Summary
+
+1. **Mannequin & Glasses Proportions:**
+   - **Pill Bottle / Bowling Pin Torso:** [`createMannequin`](file:///C:/Users/shubh/Projects/VigiLens-3D-Demo/js/mannequin.js#L8-L11) uses a `CapsuleGeometry(0.22, 0.4)` scaled to `(1.15, 1, 0.7)`. The hemispherical cap gives the dummy rounded dome shoulders with no clavicle line or chest taper, reading like an unarticulated pill bottle or bowling pin.
+   - **Sideways Temple Arm Orientation Defect:** In [`createDevice`](file:///C:/Users/shubh/Projects/VigiLens-3D-Demo/js/device.js#L36-L37), `temple` is a `BoxGeometry(0.22, 0.045, 0.05)` at position `(0.22, 0, 0.0)`. In Three.js, this aligns the 0.22m length along the **X axis**, causing the temple to stick straight out sideways to the right like an airplane wing rather than extending backward along **-Z** over the ear.
+   - **Missing Left Temple:** There is no left temple arm in [`createDevice`](file:///C:/Users/shubh/Projects/VigiLens-3D-Demo/js/device.js#L16-L26); orbiting to the left side reveals floating "half-glasses".
+   - **Solid Frame Occludes Eyelids:** The frame rims (`leftRim`, `rightRim`) are solid opaque boxes (`BoxGeometry(0.115, 0.08, 0.015)`) directly encasing the lenses. When Step 3 triggers the closed eyelid state (`rotation.x = -1.4`), the eyelids are **100% hidden behind solid black box geometry**. Judges cannot see the eyes close at all.
+
+2. **Presenter-Facing Control Bar Usability:**
+   - **Asymmetric Multi-Line Wrapping:** On standard 1366×768 and 1280×800 laptops commonly carried to expos, the 6 buttons (`white-space: wrap`, combined minimum width 795px) wrap into an awkward two-row layout (5 buttons on row 1, 1 orphaned button on row 2), shifting the bar upward over the dummy's chest.
+   - **Missing Action Hierarchy:** "Next step →" shares identical dark styling (`#112a43`) with "⟲ Reset" and "← Previous step", risking accidental resets during live judging.
+   - **No State Progression Gauge:** Unlike the source 2D blueprint, there are no progress pips or step counters (`Step 3 / 6`) near the controls for quick presenter orientation.
+
+3. **Clickable Component Labels & Overlap:**
+   - **Direct 12.3px Vertical Overlap:** Each chip has a computed height of 28px, but [`createLabelSystem`](file:///C:/Users/shubh/Projects/VigiLens-3D-Demo/js/labels.js#L29) uses a hardcoded vertical offset of `index * 22px`. This causes "Vibration motor" to directly overlap "ESP32 controller + battery temple" by **12.3px vertically and 111px horizontally**, rendering the text illegible.
+   - **Obscuring the 3D Model:** All three head labels hover directly over the face and glasses in default front view, hiding the very hardware being presented.
+   - **No Leader Lines / Depth Occlusion:** Chips float without connector lines and remain visible through the solid head when orbiting to the opposite side.
+
+4. **Actionable Suggestions for Live Expo Delivery (Zero Network Dependency):**
+   - **Radial Callout Lines:** Project anchor points outwards into empty background space with SVG leader lines to keep the glasses 100% visible.
+   - **Hollow Rims & Transparent Lenses:** Reveal the contrasting eyelids so Step 3 produces an unmistakable visual blink/closure.
+   - **Visible Tactile Alert Ripples:** Add expanding shockwave rings around the temple and subtle frame vibration in Step 4 so judges see the alert even in a noisy expo hall.
+   - **Single-Row Control Bar & Keyboard Clicker Support:** Fix flex wrapping, highlight "Next step →" with a bright cyan accent (`#5ce1e6`), and bind `ArrowRight` / `ArrowLeft` / `Space` for wireless presentation remotes.

@@ -25,8 +25,10 @@ VigiLens.createLabelSystem = function createLabelSystem(overlayEl, entries) {
       el.style.left = `${(vector.x * 0.5 + 0.5) * width}px`;
       // Stagger labels vertically by index so nearby anchor points (IR pod,
       // temple, vibration motor all sit close together on the head) don't
-      // render as an unreadable pile of overlapping chips.
-      el.style.top = `${(-vector.y * 0.5 + 0.5) * height - index * 22}px`;
+      // render as an unreadable pile of overlapping chips. 32px clears a
+      // chip's real rendered height (~28px with its padding) plus a margin;
+      // 22px was tried first and still left an 12px overlap in testing.
+      el.style.top = `${(-vector.y * 0.5 + 0.5) * height - index * 32}px`;
     });
   }
 

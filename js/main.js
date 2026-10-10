@@ -20,7 +20,7 @@ const stateMachine = VigiLens.createStateMachine({
   audio,
 });
 
-window.__vigilens = { stateMachine, audio }; // exposed for Playwright testing
+window.__vigilens = { stateMachine, audio, camera, controls, scene }; // exposed for Playwright testing
 
 const labelSystem = VigiLens.createLabelSystem(document.getElementById('labelOverlay'), [
   { object3D: device.irPod, text: 'IR eye-blink sensor',
