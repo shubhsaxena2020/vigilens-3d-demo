@@ -35,10 +35,13 @@ const labelSystem = VigiLens.createLabelSystem(document.getElementById('labelOve
 
 window.addEventListener('resize', () => VigiLens.resizeHandler(camera, renderer));
 
+let lastSyncedIndex = -1;
 function syncCaption() {
-  const s = stateMachine.scenes[stateMachine.getCurrentIndex()];
+  const idx = stateMachine.getCurrentIndex();
+  const s = stateMachine.scenes[idx];
   document.getElementById('captionTitle').textContent = s.title;
   document.getElementById('captionBody').textContent = s.body;
+  lastSyncedIndex = idx;
 }
 syncCaption();
 
@@ -116,6 +119,13 @@ function animate() {
   updateBluetoothBeam();
   renderer.render(scene, camera);
   labelSystem.update(camera, renderer.domElement);
-  syncCaption();
+  // Only re-sync the step caption when the state machine's index actually
+  // changed (covers autoplay ticks, which happen without a button click).
+  // A direct check here, rather than syncing every frame unconditionally,
+  // also means a clicked component label's caption stays on screen instead
+  // of being stomped on the very next frame.
+  if (stateMachine.getCurrentIndex() !== lastSyncedIndex) {
+    syncCaption();
+  }
 }
 animate();

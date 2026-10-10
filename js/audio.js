@@ -3,6 +3,7 @@ window.VigiLens = window.VigiLens || {};
 VigiLens.createAlertAudio = function createAlertAudio() {
   let ctx = null;
   let repeatHandle = null;
+  let activeOscillators = [];
 
   function unlock() {
     try {
@@ -35,7 +36,18 @@ VigiLens.createAlertAudio = function createAlertAudio() {
       gain.connect(ctx.destination);
       osc.start(t);
       osc.stop(t + 0.16);
+      activeOscillators.push(osc);
+      osc.onended = () => {
+        activeOscillators = activeOscillators.filter((o) => o !== osc);
+      };
     });
+  }
+
+  function stopActiveOscillators() {
+    activeOscillators.forEach((osc) => {
+      try { osc.stop(); } catch (e) { /* already stopped */ }
+    });
+    activeOscillators = [];
   }
 
   function setLooping(on) {
@@ -48,6 +60,10 @@ VigiLens.createAlertAudio = function createAlertAudio() {
     } else {
       clearInterval(repeatHandle);
       repeatHandle = null;
+      // Stop any oscillators from a burst already in flight so the alert
+      // doesn't keep audibly beeping for up to ~1.8s after the state
+      // machine has moved past the alert step.
+      stopActiveOscillators();
     }
   }
 
