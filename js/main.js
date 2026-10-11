@@ -236,25 +236,56 @@ function calibrateDeviceHardware(parts, scene, hingeZ) {
   const housingNearZ = housingBox.min.z;
   const housingFarZ = housingBox.max.z;
 
-  setRealSize(parts.irPod, 0.006, 0.004, 0.004);
+  // The GLB's stand-in hardware parts were single resized primitives (a
+  // box for the IR pod, a box for the LED, a flat box for the vibration
+  // motor, a box for the USB port) -- correctly positioned but reading
+  // as "sticks with a couple of lights" rather than real components.
+  // Hide them and mount real multi-part geometry (js/hardware-detail.js:
+  // bezel + lens dome for sensors/LEDs, a coin motor with a visible
+  // eccentric mass, a recessed USB cavity) at the same measured anchor
+  // points instead.
+  parts.irPod.visible = false;
+  parts.led.visible = false;
+  parts.vibrationMotor.visible = false;
+  parts.usbPort.visible = false;
+  parts.gaugeDots.forEach((dot) => { if (dot) dot.visible = false; });
 
-  setRealSize(parts.led, 0.004, 0.004, 0.004);
-  parts.led.position.set(hingeX, housingTopY + 0.0025, housingNearZ + 0.01);
+  const irPodDetail = VigiLens.createSensorEye({ radius: 0.0032, domeColor: 0x5ce1e6 });
+  irPodDetail.group.position.set(hingeX, housingTopY + 0.003, housingNearZ - 0.006);
+  irPodDetail.group.rotation.y = Math.PI / 2;
+  scene.add(irPodDetail.group);
 
-  setRealSize(parts.vibrationMotor, 0.009, 0.009, 0.003);
-  parts.vibrationMotor.position.set(hingeX, housingBottomY - 0.0025, (housingNearZ + housingFarZ) / 2);
+  const ledDetail = VigiLens.createSensorEye({ radius: 0.0022, domeColor: 0x5ce1e6 });
+  ledDetail.group.position.set(hingeX, housingTopY + 0.0025, housingNearZ + 0.01);
+  ledDetail.group.rotation.y = Math.PI / 2;
+  scene.add(ledDetail.group);
 
-  setRealSize(parts.usbPort, 0.009, 0.003, 0.007);
-  parts.usbPort.position.set(hingeX, hingeY, housingFarZ - 0.005);
+  const vibrationMotorMesh = VigiLens.createVibrationMotor({ radius: 0.0045, thickness: 0.003 });
+  vibrationMotorMesh.position.set(hingeX, housingBottomY - 0.003, (housingNearZ + housingFarZ) / 2);
+  scene.add(vibrationMotorMesh);
 
-  // 4-dot battery gauge, tiny and clustered along the top of the housing
-  parts.gaugeDots.forEach((dot, i) => {
-    if (!dot) return;
-    setRealSize(dot, 0.0025, 0.0025, 0.0025);
-    dot.position.set(hingeX, housingTopY + 0.0025, housingNearZ + 0.012 + i * 0.008);
-  });
+  const usbPortMesh = VigiLens.createUsbPort({ width: 0.009, height: 0.003, depth: 0.004 });
+  usbPortMesh.position.set(hingeX, hingeY, housingFarZ - 0.002);
+  scene.add(usbPortMesh);
 
-  return { rightArmGroup, leftArmGroup };
+  // 4-dot battery gauge, tiny bezel+dome pairs clustered along the top
+  // of the housing, each independently colorable (unused dots stay dim).
+  const gaugeDotMaterials = [];
+  for (let i = 0; i < 4; i++) {
+    const dotDetail = VigiLens.createSensorEye({ radius: 0.0014, domeColor: 0x62e6a7 });
+    dotDetail.group.position.set(hingeX, housingTopY + 0.0025, housingNearZ + 0.012 + i * 0.008);
+    dotDetail.group.rotation.y = Math.PI / 2;
+    scene.add(dotDetail.group);
+    gaugeDotMaterials.push(dotDetail.material);
+  }
+
+  return {
+    rightArmGroup, leftArmGroup,
+    irPodMaterial: irPodDetail.material,
+    ledMaterial: ledDetail.material,
+    vibrationMotorMesh,
+    gaugeDotMaterials,
+  };
 }
 
 VigiLens.loadModel((parts) => {
@@ -317,7 +348,8 @@ VigiLens.loadModel((parts) => {
   // previously it attached wherever the old, now-hidden round rim's own
   // geometry happened to measure, which fell out of sync with the
   // frame's new position and left the temple floating relative to it.
-  const { rightArmGroup } = calibrateDeviceHardware(parts, scene, LENS_Z);
+  const hardware = calibrateDeviceHardware(parts, scene, LENS_Z);
+  const { rightArmGroup } = hardware;
   model.templeHousing = rightArmGroup.getObjectByName('templeHousing');
 
   // Camera framing anchored to the glasses' own real width (~17cm rim to
@@ -347,9 +379,9 @@ VigiLens.loadModel((parts) => {
   stateMachine = VigiLens.createStateMachine({
     leftEyelid,
     rightEyelid,
-    irPodMaterial: parts.irPod.material,
-    ledMaterial: parts.led.material,
-    vibrationMotorMesh: parts.vibrationMotor,
+    irPodMaterial: hardware.irPodMaterial,
+    ledMaterial: hardware.ledMaterial,
+    vibrationMotorMesh: hardware.vibrationMotorMesh,
     btBeamMesh,
     audio,
   });
