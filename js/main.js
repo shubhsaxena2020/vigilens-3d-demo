@@ -161,14 +161,22 @@ function sampleFaceSurfaceZ(body, eyePos, halfExtent) {
   return maxZ;
 }
 
-function calibrateDeviceHardware(parts, scene, hingeZ) {
-  // hingeZ is now passed in, measured and set consistently with the
-  // replacement lens frame's own real Z position (see loadModel below) --
-  // previously this was derived from the sourced GLB's own (now-hidden)
-  // round rim's bounding box, which fell out of sync the moment the rim
-  // was replaced with a procedurally-positioned frame at a different Z.
-  const hingeX = parts.templeRight.position.x; // already correctly flush with the head surface
-  const hingeY = parts.templeRight.position.y;
+function calibrateDeviceHardware(parts, scene, hingeZ, frameHalfWidth) {
+  // The temple hinge is now derived from the SAME real eye positions and
+  // frame half-width used to build the lens frames (loadModel below),
+  // not from the sourced GLB's own "templeRight"/"templeLeft" transform.
+  // That stale reference was a genuine, confirmed pairing bug: measured
+  // directly, parts.templeRight.position.x (~+0.085) actually sits on
+  // the LEFT eye's side (eyeLeftPos.x ~+0.033), not the right eye's
+  // (eyeRightPos.x ~-0.033) -- an 11.8cm mismatch between the "right"
+  // temple and the real right lens frame. Deriving the hinge directly
+  // from the same eye positions the frame uses makes this pairing
+  // structurally impossible to desync again.
+  const eyeRightWorld = new THREE.Vector3();
+  const eyeLeftWorld = new THREE.Vector3();
+  parts.eyeRight.getWorldPosition(eyeRightWorld);
+  parts.eyeLeft.getWorldPosition(eyeLeftWorld);
+  const hingeY = eyeRightWorld.y;
 
   const TEMPLE_LEN = 0.12;
   const RIGHT_THICK = 0.012;
@@ -187,13 +195,8 @@ function calibrateDeviceHardware(parts, scene, hingeZ) {
 
   const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x172338, roughness: 0.35, metalness: 0.3 });
 
-  const rightHinge = new THREE.Vector3(hingeX, hingeY, hingeZ);
-  const leftHinge = new THREE.Vector3(-hingeX, hingeY, hingeZ);
-
-  const eyeRightWorld = new THREE.Vector3();
-  const eyeLeftWorld = new THREE.Vector3();
-  parts.eyeRight.getWorldPosition(eyeRightWorld);
-  parts.eyeLeft.getWorldPosition(eyeLeftWorld);
+  const rightHinge = new THREE.Vector3(eyeRightWorld.x - frameHalfWidth, hingeY, hingeZ);
+  const leftHinge = new THREE.Vector3(eyeLeftWorld.x + frameHalfWidth, hingeY, hingeZ);
 
   const EAR_CLEARANCE = 0.004; // sit ~4mm outside the real skin surface
   const rightSurfacePoints = surfacePointsToLocal(
@@ -251,21 +254,21 @@ function calibrateDeviceHardware(parts, scene, hingeZ) {
   parts.gaugeDots.forEach((dot) => { if (dot) dot.visible = false; });
 
   const irPodDetail = VigiLens.createSensorEye({ radius: 0.0032, domeColor: 0x5ce1e6 });
-  irPodDetail.group.position.set(hingeX, housingTopY + 0.003, housingNearZ - 0.006);
+  irPodDetail.group.position.set(rightHinge.x, housingTopY + 0.003, housingNearZ - 0.006);
   irPodDetail.group.rotation.y = Math.PI / 2;
   scene.add(irPodDetail.group);
 
   const ledDetail = VigiLens.createSensorEye({ radius: 0.0022, domeColor: 0x5ce1e6 });
-  ledDetail.group.position.set(hingeX, housingTopY + 0.0025, housingNearZ + 0.01);
+  ledDetail.group.position.set(rightHinge.x, housingTopY + 0.0025, housingNearZ + 0.01);
   ledDetail.group.rotation.y = Math.PI / 2;
   scene.add(ledDetail.group);
 
   const vibrationMotorMesh = VigiLens.createVibrationMotor({ radius: 0.0045, thickness: 0.003 });
-  vibrationMotorMesh.position.set(hingeX, housingBottomY - 0.003, (housingNearZ + housingFarZ) / 2);
+  vibrationMotorMesh.position.set(rightHinge.x, housingBottomY - 0.003, (housingNearZ + housingFarZ) / 2);
   scene.add(vibrationMotorMesh);
 
   const usbPortMesh = VigiLens.createUsbPort({ width: 0.009, height: 0.003, depth: 0.004 });
-  usbPortMesh.position.set(hingeX, hingeY, housingFarZ - 0.002);
+  usbPortMesh.position.set(rightHinge.x, hingeY, housingFarZ - 0.002);
   scene.add(usbPortMesh);
 
   // 4-dot battery gauge, tiny bezel+dome pairs clustered along the top
@@ -273,7 +276,7 @@ function calibrateDeviceHardware(parts, scene, hingeZ) {
   const gaugeDotMaterials = [];
   for (let i = 0; i < 4; i++) {
     const dotDetail = VigiLens.createSensorEye({ radius: 0.0014, domeColor: 0x62e6a7 });
-    dotDetail.group.position.set(hingeX, housingTopY + 0.0025, housingNearZ + 0.012 + i * 0.008);
+    dotDetail.group.position.set(rightHinge.x, housingTopY + 0.0025, housingNearZ + 0.012 + i * 0.008);
     dotDetail.group.rotation.y = Math.PI / 2;
     scene.add(dotDetail.group);
     gaugeDotMaterials.push(dotDetail.material);
@@ -330,25 +333,36 @@ VigiLens.loadModel((parts) => {
   const rightFaceZ = sampleFaceSurfaceZ(parts.body, eyeRightPos, 0.03);
   const leftFaceZ = sampleFaceSurfaceZ(parts.body, eyeLeftPos, 0.03);
   const LENS_Z = Math.max(rightFaceZ, leftFaceZ) + FRAME_CLEARANCE;
+  // Modestly bumped up from the first pass (52mm x 48mm) per request --
+  // kept proportional rather than pushed as far as it could go, since
+  // growing it enough to fully close the gap on its own (to ~60mm)
+  // would nearly erase the nose-bridge gap between the two lenses. The
+  // real disconnect was the hinge-pairing bug below, not frame size.
+  const FRAME_WIDTH = 0.056;
+  const FRAME_HEIGHT = 0.052;
+  const FRAME_HALF_WIDTH = FRAME_WIDTH / 2;
 
   const rightLensFrame = VigiLens.createLensFrame({
-    center: new THREE.Vector3(eyeRightPos.x, eyeRightPos.y, LENS_Z), material: frameMaterial,
+    center: new THREE.Vector3(eyeRightPos.x, eyeRightPos.y, LENS_Z),
+    width: FRAME_WIDTH, height: FRAME_HEIGHT, material: frameMaterial,
   });
   const leftLensFrame = VigiLens.createLensFrame({
-    center: new THREE.Vector3(eyeLeftPos.x, eyeLeftPos.y, LENS_Z), material: frameMaterial,
+    center: new THREE.Vector3(eyeLeftPos.x, eyeLeftPos.y, LENS_Z),
+    width: FRAME_WIDTH, height: FRAME_HEIGHT, material: frameMaterial,
   });
   const bridge = VigiLens.createBridge({
-    rightPoint: new THREE.Vector3(eyeRightPos.x + 0.026, eyeRightPos.y, LENS_Z),
-    leftPoint: new THREE.Vector3(eyeLeftPos.x - 0.026, eyeLeftPos.y, LENS_Z),
+    rightPoint: new THREE.Vector3(eyeRightPos.x + FRAME_HALF_WIDTH, eyeRightPos.y, LENS_Z),
+    leftPoint: new THREE.Vector3(eyeLeftPos.x - FRAME_HALF_WIDTH, eyeLeftPos.y, LENS_Z),
     material: frameMaterial,
   });
   scene.add(rightLensFrame, leftLensFrame, bridge);
 
-  // The temple hinge must attach at the SAME real Z as the new frame --
-  // previously it attached wherever the old, now-hidden round rim's own
-  // geometry happened to measure, which fell out of sync with the
-  // frame's new position and left the temple floating relative to it.
-  const hardware = calibrateDeviceHardware(parts, scene, LENS_Z);
+  // The temple hinge attaches exactly at each frame's own outer edge
+  // (eye position +/- FRAME_HALF_WIDTH), derived from the identical real
+  // eye positions and width used to build the frame above -- this is
+  // what makes the pairing bug structurally impossible to reintroduce,
+  // rather than two independently-guessed numbers that happen to match.
+  const hardware = calibrateDeviceHardware(parts, scene, LENS_Z, FRAME_HALF_WIDTH);
   const { rightArmGroup } = hardware;
   model.templeHousing = rightArmGroup.getObjectByName('templeHousing');
 
