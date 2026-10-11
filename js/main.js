@@ -296,6 +296,7 @@ function calibrateDeviceHardware(parts, scene, hingeZ, frameHalfWidth) {
 
   return {
     rightArmGroup, leftArmGroup,
+    irPodGroup: irPodDetail.group,
     irPodMaterial: irPodDetail.material,
     ledMaterial: ledDetail.material,
     vibrationMotorMesh,
@@ -414,12 +415,18 @@ VigiLens.loadModel((parts) => {
 
   window.__vigilens = { stateMachine, audio, camera, controls, scene, model };
 
+  // Labels anchor to the real visible hardware built in
+  // calibrateDeviceHardware (js/hardware-detail.js), not the original
+  // GLB primitives (parts.irPod, parts.vibrationMotor) -- those are now
+  // hidden stand-ins left at their stale original positions, since only
+  // their material/mesh references are still used elsewhere (state
+  // machine color/jitter), not their transform.
   labelSystem = VigiLens.createLabelSystem(document.getElementById('labelOverlay'), [
-    { object3D: parts.irPod, text: 'IR eye-blink sensor',
+    { object3D: hardware.irPodGroup, text: 'IR eye-blink sensor',
       caption: 'Mounted beside the eye, it detects reflected infrared changes to estimate eye open/closed state.' },
     { object3D: model.templeHousing, text: 'ESP32 controller + battery temple',
       caption: 'The brain: reads sensors, applies the alert rule, and controls outputs. Includes Bluetooth; a separate module is not needed.' },
-    { object3D: parts.vibrationMotor, text: 'Vibration motor',
+    { object3D: hardware.vibrationMotorMesh, text: 'Vibration motor',
       caption: 'Provides a tactile warning in addition to the sound. Driven through a transistor or motor driver.' },
     { object3D: phoneGroup, text: 'Phone (optional Bluetooth link)',
       caption: 'Pairing alone does not deliver phone notifications. Local buzzer and vibration work even if the phone disconnects.' },

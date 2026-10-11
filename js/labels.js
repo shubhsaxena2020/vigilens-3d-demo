@@ -14,21 +14,50 @@ VigiLens.createLabelSystem = function createLabelSystem(overlayEl, entries) {
     return { entry, el };
   });
 
+  // A chip's real rendered footprint (~28px tall with padding, ~150px
+  // wide for the longer labels) -- used to detect genuine overlap below.
+  const CHIP_HEIGHT = 32;
+  const CHIP_WIDTH = 150;
+
   function update(camera, rendererDomElement) {
     const width = rendererDomElement.clientWidth;
     const height = rendererDomElement.clientHeight;
-    chips.forEach(({ entry, el }, index) => {
+
+    // Each label's raw screen position is its component's REAL projected
+    // point -- no blanket per-index offset. The previous version pushed
+    // every label up by a fixed index*32px regardless of where its
+    // anchor actually was on screen, which looked fine only when all 4
+    // anchors happened to be clustered together, and visibly detached
+    // labels from their real component (e.g. the phone, usually far
+    // from the others) from any angle where that assumption broke.
+    const positioned = chips.map(({ entry, el }) => {
       entry.object3D.getWorldPosition(vector);
       vector.project(camera);
       const behindCamera = vector.z > 1;
-      el.style.display = behindCamera ? 'none' : 'block';
-      el.style.left = `${(vector.x * 0.5 + 0.5) * width}px`;
-      // Stagger labels vertically by index so nearby anchor points (IR pod,
-      // temple, vibration motor all sit close together on the head) don't
-      // render as an unreadable pile of overlapping chips. 32px clears a
-      // chip's real rendered height (~28px with its padding) plus a margin;
-      // 22px was tried first and still left an 12px overlap in testing.
-      el.style.top = `${(-vector.y * 0.5 + 0.5) * height - index * 32}px`;
+      const left = (vector.x * 0.5 + 0.5) * width;
+      const top = (-vector.y * 0.5 + 0.5) * height;
+      return { el, left, top, behindCamera };
+    });
+
+    // Declutter: only nudge a label down when it would genuinely overlap
+    // one already placed above it (real screen-space bounding-box check),
+    // not unconditionally. Sorting by vertical position first means each
+    // chip only ever needs to clear the ones directly above it.
+    const visible = positioned.filter((p) => !p.behindCamera).sort((a, b) => a.top - b.top);
+    for (let i = 1; i < visible.length; i++) {
+      const prev = visible[i - 1];
+      const cur = visible[i];
+      const horizontallyClose = Math.abs(cur.left - prev.left) < CHIP_WIDTH;
+      const verticalGap = cur.top - prev.top;
+      if (horizontallyClose && verticalGap < CHIP_HEIGHT) {
+        cur.top = prev.top + CHIP_HEIGHT;
+      }
+    }
+
+    positioned.forEach((p) => {
+      p.el.style.display = p.behindCamera ? 'none' : 'block';
+      p.el.style.left = `${p.left}px`;
+      p.el.style.top = `${p.top}px`;
     });
   }
 
