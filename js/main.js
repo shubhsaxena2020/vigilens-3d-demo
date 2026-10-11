@@ -141,19 +141,32 @@ function surfacePointsToLocal(worldPoints, hingeWorld, sideSign, clearance) {
 //   - A USB-C port opening is about 9mm x 3mm.
 //   - A phone (e.g. a typical smartphone) is about 7cm x 14.5cm x 0.8cm.
 
-function calibrateDeviceHardware(parts, scene) {
-  // Anchor every measurement to the glasses' own real geometry (its
-  // rearmost point = the hinge) rather than a hardcoded world position,
-  // so this stays correct even if the glasses move/scale again later.
-  // Measured directly (not assumed): the nose tip sits at the MOST
-  // positive Z, the back of the skull at the most negative Z — so +Z is
-  // forward (toward the face) and -Z is backward (toward the ear). The
-  // glasses rim's hinge is therefore its REARMOST point: min.z, not
-  // max.z (max.z was reading the front of the lens, which silently sent
-  // the temple arm forward into the face instead of back toward the ear
-  // — invisible from a straight-on view, obvious from profile).
-  const glassesBox = new THREE.Box3().setFromObject(parts.glasses);
-  const hingeZ = glassesBox.min.z;
+// Measures the real face surface's most-forward point around the eye
+// socket (brow/nose-bridge/cheek), so a replacement lens frame can be
+// placed just outside the real skin instead of a guessed offset from
+// the eye center. The guessed offset (eyeZ + 1.2cm) put the frame
+// ~3cm BEHIND the real nose-bridge surface (measured: face surface at
+// Z=0.128 vs the guessed frame at Z=0.100), which is why the frame
+// read as sunk into the face/eyes rather than resting in front of it.
+function sampleFaceSurfaceZ(body, eyePos, halfExtent) {
+  const positions = body.geometry.attributes.position;
+  const world = new THREE.Vector3();
+  let maxZ = -Infinity;
+  for (let i = 0; i < positions.count; i++) {
+    world.fromBufferAttribute(positions, i).applyMatrix4(body.matrixWorld);
+    if (Math.abs(world.x - eyePos.x) < halfExtent && Math.abs(world.y - eyePos.y) < halfExtent) {
+      if (world.z > maxZ) maxZ = world.z;
+    }
+  }
+  return maxZ;
+}
+
+function calibrateDeviceHardware(parts, scene, hingeZ) {
+  // hingeZ is now passed in, measured and set consistently with the
+  // replacement lens frame's own real Z position (see loadModel below) --
+  // previously this was derived from the sourced GLB's own (now-hidden)
+  // round rim's bounding box, which fell out of sync the moment the rim
+  // was replaced with a procedurally-positioned frame at a different Z.
   const hingeX = parts.templeRight.position.x; // already correctly flush with the head surface
   const hingeY = parts.templeRight.position.y;
 
@@ -262,9 +275,6 @@ VigiLens.loadModel((parts) => {
   parts.eyeLeft.getWorldPosition(eyeLeftPos);
   const headCenter = eyeRightPos.clone().add(eyeLeftPos).multiplyScalar(0.5);
 
-  const { rightArmGroup } = calibrateDeviceHardware(parts, scene);
-  model.templeHousing = rightArmGroup.getObjectByName('templeHousing');
-
   // Replace the sourced GLB's round lens rim with a procedural
   // rounded-square frame built as a true tube (real cross-sectional
   // thickness along its whole length). A thin flat ring, confirmed by
@@ -280,7 +290,16 @@ VigiLens.loadModel((parts) => {
     if (o.name === 'Circle008' || o.name === 'Circle008_1') o.visible = false;
   });
   const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x172338, roughness: 0.35, metalness: 0.3 });
-  const LENS_Z = eyeRightPos.z + 0.012; // flush with the real eye's front surface
+  // Real measurement, not a guess: the face surface around each eye
+  // socket (brow/nose-bridge/cheek) pokes forward to a real max Z: sample
+  // it and clear it by a realistic 6mm standoff (how far real glasses
+  // sit off the brow/nose), rather than offsetting from the eye center,
+  // which put the frame ~3cm inside the face.
+  const FRAME_CLEARANCE = 0.006;
+  const rightFaceZ = sampleFaceSurfaceZ(parts.body, eyeRightPos, 0.03);
+  const leftFaceZ = sampleFaceSurfaceZ(parts.body, eyeLeftPos, 0.03);
+  const LENS_Z = Math.max(rightFaceZ, leftFaceZ) + FRAME_CLEARANCE;
+
   const rightLensFrame = VigiLens.createLensFrame({
     center: new THREE.Vector3(eyeRightPos.x, eyeRightPos.y, LENS_Z), material: frameMaterial,
   });
@@ -293,6 +312,13 @@ VigiLens.loadModel((parts) => {
     material: frameMaterial,
   });
   scene.add(rightLensFrame, leftLensFrame, bridge);
+
+  // The temple hinge must attach at the SAME real Z as the new frame --
+  // previously it attached wherever the old, now-hidden round rim's own
+  // geometry happened to measure, which fell out of sync with the
+  // frame's new position and left the temple floating relative to it.
+  const { rightArmGroup } = calibrateDeviceHardware(parts, scene, LENS_Z);
+  model.templeHousing = rightArmGroup.getObjectByName('templeHousing');
 
   // Camera framing anchored to the glasses' own real width (~17cm rim to
   // rim) rather than the hardware cluster — now that the temple is a
