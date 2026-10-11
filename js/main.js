@@ -71,9 +71,18 @@ function setRealSize(obj, targetX, targetY, targetZ) {
 // (test/debug-nose-direction.js) — an earlier attempt at this same idea
 // used +Z and silently sampled forward into the face/nose instead,
 // producing garbage data that made the temple look worse, not better.
-// `side` is 'right' (+X) or 'left' (-X).
+// `side` is 'right' (-X, the real anatomical right eye/ear in this
+// model's coordinate space -- verified directly: eyeRightPos.x is
+// negative) or 'left' (+X). This was flipped from an earlier version
+// that had 'right' searching +X, which happened to still "work" only
+// because the temple hinge used to be built from the sourced GLB's own
+// mismatched templeRight transform (also +X) -- once the hinge was
+// fixed to use the real anatomical eye position directly, the two
+// conventions diverged and this sampler started pulling ear-surface
+// data from the wrong side of the head entirely (confirmed: real
+// curve points jumped to X=+0.14, a full head-width off).
 function sampleEarSurfaceWorld(body, eyePos, side) {
-  const sign = side === 'right' ? 1 : -1;
+  const sign = side === 'right' ? -1 : 1;
   const positions = body.geometry.attributes.position;
   const world = new THREE.Vector3();
   // Coarser steps (1.5cm, not 1cm) than the first version of this sampler
@@ -199,13 +208,16 @@ function calibrateDeviceHardware(parts, scene, hingeZ, frameHalfWidth) {
   const leftHinge = new THREE.Vector3(eyeLeftWorld.x + frameHalfWidth, hingeY, hingeZ);
 
   const EAR_CLEARANCE = 0.004; // sit ~4mm outside the real skin surface
+  // sideSign here must match sampleEarSurfaceWorld's real-anatomy
+  // convention above: right = negative X = sideSign -1 (push clearance
+  // further negative/outward), left = positive X = sideSign +1.
   const rightSurfacePoints = surfacePointsToLocal(
     sampleEarSurfaceWorld(parts.body, eyeRightWorld, 'right'),
-    rightHinge, 1, EAR_CLEARANCE
+    rightHinge, -1, EAR_CLEARANCE
   );
   const leftSurfacePoints = surfacePointsToLocal(
     sampleEarSurfaceWorld(parts.body, eyeLeftWorld, 'left'),
-    leftHinge, -1, EAR_CLEARANCE
+    leftHinge, 1, EAR_CLEARANCE
   );
 
   const rightArmGroup = VigiLens.createTempleArm({
