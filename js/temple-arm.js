@@ -64,6 +64,21 @@ VigiLens.createTempleArm = function createTempleArm({
     const anchor = new THREE.Vector3(0, 0, startZ);
     const beyond = surfacePoints.filter((p) => p.z <= startZ + 0.001);
     pathPoints = [anchor, ...beyond];
+    // The first nearest-vertex samples can jump sideways/downward while
+    // their Z depth barely advances from the hinge. Keeping such a point
+    // makes the tube leave the anchor in one direction, then immediately
+    // reverse toward the rest of the measured head path. Drop only leading
+    // samples whose two adjoining chords turn sharply; the later samples
+    // still define the cheek-to-ear fit. Centripetal Catmull-Rom then gives
+    // the retained path a continuous tangent at each control point.
+    const maxInitialTurn = THREE.MathUtils.degToRad(55);
+    while (pathPoints.length > 2) {
+      const first = pathPoints[1].clone().sub(pathPoints[0]).normalize();
+      const next = pathPoints[2].clone().sub(pathPoints[1]).normalize();
+      const turn = Math.acos(THREE.MathUtils.clamp(first.dot(next), -1, 1));
+      if (turn <= maxInitialTurn) break;
+      pathPoints.splice(1, 1);
+    }
     // Small downward dip right at the very tip, to tuck behind the ear lobe.
     const last = pathPoints[pathPoints.length - 1];
     pathPoints.push(new THREE.Vector3(last.x, last.y - 0.012, last.z - 0.006));
