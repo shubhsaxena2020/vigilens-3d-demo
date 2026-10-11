@@ -31,7 +31,16 @@ function makeEyelid(eyePos) {
   // closed = a visible patch covering it). Baking a +90 degree rotation
   // into the geometry flips the mapping: 0 (open) -> ~edge-on/invisible,
   // -1.4 (closed) -> ~face-on/visible.
-  const geo = new THREE.PlaneGeometry(0.035, 0.022);
+  //
+  // Measured directly: the real eyeball (GEO-body_male_realisticeyeR) is
+  // ~24mm across (radius ~0.012m), and its front surface sits ~0.012m
+  // forward of its own center. The previous 35mm-wide plane was WIDER
+  // than the eyeball itself, so a flat plane tangent to the eyeball's
+  // front point inevitably had its corners drift off the curved surface
+  // into open air -- exactly what read as a floating disconnected slab
+  // rather than an eyelid. Sized to fit inside the eyeball's own visible
+  // circular footprint (half-diagonal under the ~0.012m radius) instead.
+  const geo = new THREE.PlaneGeometry(0.02, 0.015);
   geo.rotateX(Math.PI / 2);
   const lid = new THREE.Mesh(geo, eyelidMat);
   lid.position.set(eyePos.x, eyePos.y, eyePos.z + 0.012);
@@ -52,6 +61,73 @@ function setRealSize(obj, targetX, targetY, targetZ) {
     current.z / (obj.scale.z || 1)
   );
   obj.scale.set(targetX / base.x, targetY / base.y, targetZ / base.z);
+}
+
+// Measures the real head mesh's outer surface from the eye backward
+// toward the ear (in world space), in a vertical band around ear height,
+// so the temple arm can be built to actually follow the head's real
+// shape instead of a guessed curve. -Z is backward (toward the ear), per
+// the nose-vs-skull vertex measurement that proved the axis convention
+// (test/debug-nose-direction.js) — an earlier attempt at this same idea
+// used +Z and silently sampled forward into the face/nose instead,
+// producing garbage data that made the temple look worse, not better.
+// `side` is 'right' (+X) or 'left' (-X).
+function sampleEarSurfaceWorld(body, eyePos, side) {
+  const sign = side === 'right' ? 1 : -1;
+  const positions = body.geometry.attributes.position;
+  const world = new THREE.Vector3();
+  // Coarser steps (1.5cm, not 1cm) than the first version of this sampler
+  // -- each step takes the single nearest mesh vertex, and on a mesh this
+  // dense, closely-spaced steps pick up small real surface wrinkles as if
+  // they were the temple's intended path, producing a visibly jagged
+  // zigzag tube instead of a smooth one. Fewer, further-apart samples
+  // plus the wider moving-average below (applied to all three axes, not
+  // just Y) is what actually fixes it.
+  const zSteps = [0, 0.015, 0.03, 0.045, 0.06, 0.075, 0.09, 0.105, 0.12, 0.135];
+  const raw = [];
+  for (const zDepth of zSteps) {
+    let best = -Infinity;
+    let bestPoint = null;
+    const zWant = eyePos.z - zDepth;
+    for (let i = 0; i < positions.count; i++) {
+      world.fromBufferAttribute(positions, i).applyMatrix4(body.matrixWorld);
+      const signedX = world.x * sign;
+      if (signedX > 0 && Math.abs(world.z - zWant) < 0.008 && world.y > eyePos.y - 0.10 && world.y < eyePos.y + 0.01) {
+        if (signedX > best) { best = signedX; bestPoint = world.clone(); }
+      }
+    }
+    if (bestPoint) raw.push(bestPoint);
+  }
+  // Drop near-duplicate consecutive points (the nearest-vertex search can
+  // return the same vertex for adjacent depth steps on a sparse mesh).
+  const deduped = raw.filter((p, i) => i === 0 || p.distanceTo(raw[i - 1]) > 0.0005);
+  // Smooth the real but jittery per-vertex surface samples into a path a
+  // tube can follow cleanly: a 5-point moving average across all three
+  // axes (not just Y -- X and Z jitter from vertex-to-vertex picking were
+  // what actually produced the visible zigzag), run twice, endpoints left
+  // alone so the curve still anchors at the real first/last sample.
+  function smoothPass(points) {
+    return points.map((p, i) => {
+      if (i === 0 || i === points.length - 1) return p;
+      const lo = Math.max(0, i - 2);
+      const hi = Math.min(points.length - 1, i + 2);
+      const window = points.slice(lo, hi + 1);
+      const avg = window.reduce((acc, q) => acc.add(q), new THREE.Vector3()).divideScalar(window.length);
+      return avg;
+    });
+  }
+  return smoothPass(smoothPass(deduped));
+}
+
+// Converts world-space surface samples into the temple arm's local space
+// (relative to the hinge), with a small outward clearance so the tube
+// sits just outside the skin instead of clipping into it.
+function surfacePointsToLocal(worldPoints, hingeWorld, sideSign, clearance) {
+  return worldPoints.map((p) => new THREE.Vector3(
+    (p.x - hingeWorld.x) + sideSign * clearance,
+    p.y - hingeWorld.y,
+    p.z - hingeWorld.z
+  ));
 }
 
 // Real-world measurements, in meters, used to correct the hardware's
@@ -87,10 +163,12 @@ function calibrateDeviceHardware(parts, scene) {
   // The straight-box temples from the GLB read as floating disconnected
   // sticks from any angle but dead-on front — real temples curve to hug
   // the head and hook down behind the ear. Hide the old boxes and replace
-  // them with properly curved ones (js/temple-arm.js). A per-vertex head-
-  // surface sampler was tried here first but picked up stray face/nose
-  // vertices at greater depths and made things worse (confirmed visually,
-  // not just suspected) — reverted to a tuned guessed curve instead.
+  // them with properly curved ones (js/temple-arm.js) built from the real
+  // measured head surface (sampleEarSurfaceWorld above), not a guessed
+  // curve — a guessed curve was tried first (only ~1.5cm of sideways and
+  // 2.6cm of downward deviation across the full 12cm length) and still
+  // read as a near-straight rod/antenna from off-axis angles, confirmed
+  // visually against real manual-orbit screenshots.
   parts.templeRight.visible = false;
   parts.templeLeft.visible = false;
 
@@ -99,6 +177,21 @@ function calibrateDeviceHardware(parts, scene) {
   const rightHinge = new THREE.Vector3(hingeX, hingeY, hingeZ);
   const leftHinge = new THREE.Vector3(-hingeX, hingeY, hingeZ);
 
+  const eyeRightWorld = new THREE.Vector3();
+  const eyeLeftWorld = new THREE.Vector3();
+  parts.eyeRight.getWorldPosition(eyeRightWorld);
+  parts.eyeLeft.getWorldPosition(eyeLeftWorld);
+
+  const EAR_CLEARANCE = 0.004; // sit ~4mm outside the real skin surface
+  const rightSurfacePoints = surfacePointsToLocal(
+    sampleEarSurfaceWorld(parts.body, eyeRightWorld, 'right'),
+    rightHinge, 1, EAR_CLEARANCE
+  );
+  const leftSurfacePoints = surfacePointsToLocal(
+    sampleEarSurfaceWorld(parts.body, eyeLeftWorld, 'left'),
+    leftHinge, -1, EAR_CLEARANCE
+  );
+
   const rightArmGroup = VigiLens.createTempleArm({
     isRight: true,
     hingePoint: rightHinge,
@@ -106,6 +199,7 @@ function calibrateDeviceHardware(parts, scene) {
     thickness: RIGHT_THICK,
     bulkyHousingLength: 0.045,
     material: frameMaterial,
+    surfacePoints: rightSurfacePoints,
   });
   const leftArmGroup = VigiLens.createTempleArm({
     isRight: false,
@@ -114,6 +208,7 @@ function calibrateDeviceHardware(parts, scene) {
     thickness: 0.005,
     bulkyHousingLength: 0,
     material: frameMaterial,
+    surfacePoints: leftSurfacePoints,
   });
   scene.add(rightArmGroup, leftArmGroup);
 

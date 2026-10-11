@@ -50,10 +50,20 @@ VigiLens.createTempleArm = function createTempleArm({
   const startZ = -housingLength;
   let pathPoints;
   if (surfacePoints && surfacePoints.length >= 2) {
-    pathPoints = surfacePoints.filter((p) => p.z <= startZ + 0.001);
-    if (pathPoints.length < 2 || pathPoints[0].z < startZ - 0.005) {
-      pathPoints.unshift(new THREE.Vector3(surfacePoints[0].x, surfacePoints[0].y, startZ));
-    }
+    // Always anchor the curve's first point exactly at the local origin
+    // (0, 0, startZ) -- the housing's far end, or the hinge pin itself
+    // when there's no housing -- rather than conditionally bridging only
+    // when the Z gap alone looked large. A real left/no-housing temple
+    // exposed this: the first real surface sample can sit several
+    // centimeters off in X/Y while only ~1mm off in Z, which the old
+    // Z-only distance check let through uncaught, leaving the tube
+    // starting mid-air with a visible gap back to the hinge pin. The
+    // housing box on the right side happened to visually mask the same
+    // gap, which is why it went unnoticed until the thinner, housing-less
+    // left temple exposed it from an off-axis angle.
+    const anchor = new THREE.Vector3(0, 0, startZ);
+    const beyond = surfacePoints.filter((p) => p.z <= startZ + 0.001);
+    pathPoints = [anchor, ...beyond];
     // Small downward dip right at the very tip, to tuck behind the ear lobe.
     const last = pathPoints[pathPoints.length - 1];
     pathPoints.push(new THREE.Vector3(last.x, last.y - 0.012, last.z - 0.006));
