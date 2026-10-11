@@ -265,6 +265,35 @@ VigiLens.loadModel((parts) => {
   const { rightArmGroup } = calibrateDeviceHardware(parts, scene);
   model.templeHousing = rightArmGroup.getObjectByName('templeHousing');
 
+  // Replace the sourced GLB's round lens rim with a procedural
+  // rounded-square frame built as a true tube (real cross-sectional
+  // thickness along its whole length). A thin flat ring, confirmed by
+  // isolating it (hiding "Circle008" made BOTH the near bridge line and
+  // a seemingly "floating disconnected" far line vanish together), reads
+  // as two separate hairline strokes with a visible gap from a steep
+  // near-edge-on angle -- the near and far sides of the same circle.
+  // That is correct physics for a flat ring, but it looks broken in a
+  // product shot, and no camera-angle restriction fixes it for every
+  // orbit. A tube with real width never fully collapses to a hairline,
+  // and flat sides read as a solid edge instead of a curved stroke.
+  parts.glasses.traverse((o) => {
+    if (o.name === 'Circle008' || o.name === 'Circle008_1') o.visible = false;
+  });
+  const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x172338, roughness: 0.35, metalness: 0.3 });
+  const LENS_Z = eyeRightPos.z + 0.012; // flush with the real eye's front surface
+  const rightLensFrame = VigiLens.createLensFrame({
+    center: new THREE.Vector3(eyeRightPos.x, eyeRightPos.y, LENS_Z), material: frameMaterial,
+  });
+  const leftLensFrame = VigiLens.createLensFrame({
+    center: new THREE.Vector3(eyeLeftPos.x, eyeLeftPos.y, LENS_Z), material: frameMaterial,
+  });
+  const bridge = VigiLens.createBridge({
+    rightPoint: new THREE.Vector3(eyeRightPos.x + 0.026, eyeRightPos.y, LENS_Z),
+    leftPoint: new THREE.Vector3(eyeLeftPos.x - 0.026, eyeLeftPos.y, LENS_Z),
+    material: frameMaterial,
+  });
+  scene.add(rightLensFrame, leftLensFrame, bridge);
+
   // Camera framing anchored to the glasses' own real width (~17cm rim to
   // rim) rather than the hardware cluster — now that the temple is a
   // realistic 1.2cm thick, sizing off it would put the camera too close.
