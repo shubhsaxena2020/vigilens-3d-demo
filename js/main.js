@@ -64,49 +64,95 @@ function setRealSize(obj, targetX, targetY, targetZ) {
 //   - A standard 3mm/5mm indicator LED is 3-5mm across.
 //   - A USB-C port opening is about 9mm x 3mm.
 //   - A phone (e.g. a typical smartphone) is about 7cm x 14.5cm x 0.8cm.
-function calibrateDeviceHardware(parts) {
+
+function calibrateDeviceHardware(parts, scene) {
   // Anchor every measurement to the glasses' own real geometry (its
   // rearmost point = the hinge) rather than a hardcoded world position,
   // so this stays correct even if the glasses move/scale again later.
+  // Measured directly (not assumed): the nose tip sits at the MOST
+  // positive Z, the back of the skull at the most negative Z — so +Z is
+  // forward (toward the face) and -Z is backward (toward the ear). The
+  // glasses rim's hinge is therefore its REARMOST point: min.z, not
+  // max.z (max.z was reading the front of the lens, which silently sent
+  // the temple arm forward into the face instead of back toward the ear
+  // — invisible from a straight-on view, obvious from profile).
   const glassesBox = new THREE.Box3().setFromObject(parts.glasses);
-  const hingeZ = glassesBox.max.z;
+  const hingeZ = glassesBox.min.z;
   const hingeX = parts.templeRight.position.x; // already correctly flush with the head surface
   const hingeY = parts.templeRight.position.y;
 
   const TEMPLE_LEN = 0.12;
   const RIGHT_THICK = 0.012;
-  const LEFT_THICK_X = 0.004;
-  const LEFT_THICK_Y = 0.005;
 
-  setRealSize(parts.templeRight, RIGHT_THICK, RIGHT_THICK, TEMPLE_LEN);
-  parts.templeRight.position.set(hingeX, hingeY, hingeZ + TEMPLE_LEN / 2);
+  // The straight-box temples from the GLB read as floating disconnected
+  // sticks from any angle but dead-on front — real temples curve to hug
+  // the head and hook down behind the ear. Hide the old boxes and replace
+  // them with properly curved ones (js/temple-arm.js). A per-vertex head-
+  // surface sampler was tried here first but picked up stray face/nose
+  // vertices at greater depths and made things worse (confirmed visually,
+  // not just suspected) — reverted to a tuned guessed curve instead.
+  parts.templeRight.visible = false;
+  parts.templeLeft.visible = false;
 
-  setRealSize(parts.templeLeft, LEFT_THICK_X, LEFT_THICK_Y, TEMPLE_LEN);
-  parts.templeLeft.position.set(-hingeX, hingeY, hingeZ + TEMPLE_LEN / 2);
+  const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x172338, roughness: 0.35, metalness: 0.3 });
+
+  const rightHinge = new THREE.Vector3(hingeX, hingeY, hingeZ);
+  const leftHinge = new THREE.Vector3(-hingeX, hingeY, hingeZ);
+
+  const rightArmGroup = VigiLens.createTempleArm({
+    isRight: true,
+    hingePoint: rightHinge,
+    length: TEMPLE_LEN,
+    thickness: RIGHT_THICK,
+    bulkyHousingLength: 0.045,
+    material: frameMaterial,
+  });
+  const leftArmGroup = VigiLens.createTempleArm({
+    isRight: false,
+    hingePoint: leftHinge,
+    length: TEMPLE_LEN,
+    thickness: 0.005,
+    bulkyHousingLength: 0,
+    material: frameMaterial,
+  });
+  scene.add(rightArmGroup, leftArmGroup);
+
+  // The housing's real world box (available only after the group is in
+  // the scene graph with an up-to-date world matrix) is what the small
+  // hardware details below actually mount onto.
+  rightArmGroup.updateMatrixWorld(true);
+  const housing = rightArmGroup.getObjectByName('templeHousing');
+  const housingBox = new THREE.Box3().setFromObject(housing);
+  const housingTopY = housingBox.max.y;
+  const housingBottomY = housingBox.min.y;
+  const housingNearZ = housingBox.min.z;
+  const housingFarZ = housingBox.max.z;
 
   setRealSize(parts.irPod, 0.006, 0.004, 0.004);
 
   setRealSize(parts.led, 0.004, 0.004, 0.004);
-  parts.led.position.set(hingeX, hingeY + RIGHT_THICK / 2 + 0.001, hingeZ + 0.012);
+  parts.led.position.set(hingeX, housingTopY + 0.0025, housingNearZ + 0.01);
 
   setRealSize(parts.vibrationMotor, 0.009, 0.009, 0.003);
-  parts.vibrationMotor.position.set(hingeX, hingeY - RIGHT_THICK / 2 - 0.0015, hingeZ + TEMPLE_LEN * 0.5);
+  parts.vibrationMotor.position.set(hingeX, housingBottomY - 0.0025, (housingNearZ + housingFarZ) / 2);
 
   setRealSize(parts.usbPort, 0.009, 0.003, 0.007);
-  parts.usbPort.position.set(hingeX, hingeY, hingeZ + TEMPLE_LEN - 0.005);
+  parts.usbPort.position.set(hingeX, hingeY, housingFarZ - 0.005);
 
-  // 4-dot battery gauge, tiny and clustered along the top of the now-thin temple
+  // 4-dot battery gauge, tiny and clustered along the top of the housing
   parts.gaugeDots.forEach((dot, i) => {
     if (!dot) return;
     setRealSize(dot, 0.0025, 0.0025, 0.0025);
-    dot.position.set(hingeX, hingeY + RIGHT_THICK / 2 + 0.001, hingeZ + 0.03 + i * 0.016);
+    dot.position.set(hingeX, housingTopY + 0.0025, housingNearZ + 0.012 + i * 0.008);
   });
+
+  return { rightArmGroup, leftArmGroup };
 }
 
 VigiLens.loadModel((parts) => {
   model = parts;
   scene.add(parts.root);
-  calibrateDeviceHardware(parts);
+  parts.root.updateMatrixWorld(true); // needed before sampling body vertices below, pre-first-render
 
   // The body is now a full ~1.7m standing figure (real Blender Studio human
   // base mesh), not just a bust — framing off its whole bounding box would
@@ -120,6 +166,9 @@ VigiLens.loadModel((parts) => {
   parts.eyeRight.getWorldPosition(eyeRightPos);
   parts.eyeLeft.getWorldPosition(eyeLeftPos);
   const headCenter = eyeRightPos.clone().add(eyeLeftPos).multiplyScalar(0.5);
+
+  const { rightArmGroup } = calibrateDeviceHardware(parts, scene);
+  model.templeHousing = rightArmGroup.getObjectByName('templeHousing');
 
   // Camera framing anchored to the glasses' own real width (~17cm rim to
   // rim) rather than the hardware cluster — now that the temple is a
@@ -161,7 +210,7 @@ VigiLens.loadModel((parts) => {
   labelSystem = VigiLens.createLabelSystem(document.getElementById('labelOverlay'), [
     { object3D: parts.irPod, text: 'IR eye-blink sensor',
       caption: 'Mounted beside the eye, it detects reflected infrared changes to estimate eye open/closed state.' },
-    { object3D: parts.templeRight, text: 'ESP32 controller + battery temple',
+    { object3D: model.templeHousing, text: 'ESP32 controller + battery temple',
       caption: 'The brain: reads sensors, applies the alert rule, and controls outputs. Includes Bluetooth; a separate module is not needed.' },
     { object3D: parts.vibrationMotor, text: 'Vibration motor',
       caption: 'Provides a tactile warning in addition to the sound. Driven through a transistor or motor driver.' },
@@ -237,8 +286,8 @@ const beamStart = new THREE.Vector3();
 const beamEnd = new THREE.Vector3();
 const beamMid = new THREE.Vector3();
 function updateBluetoothBeam() {
-  if (!btBeamMesh.visible || !model) return;
-  model.templeRight.getWorldPosition(beamStart);
+  if (!btBeamMesh.visible || !model || !model.templeHousing) return;
+  model.templeHousing.getWorldPosition(beamStart);
   beamEnd.copy(phoneGroup.position);
   beamMid.copy(beamStart).add(beamEnd).multiplyScalar(0.5);
   const length = beamStart.distanceTo(beamEnd);
