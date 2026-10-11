@@ -86,3 +86,43 @@ Three.js primitives:
   two real bugs in its draft before running it: a nonexistent
   `bpy.mathutils.Vector` API call, and a sign error that moved the
   glasses the wrong direction).
+
+## 2026-10-11 (later): Real human body upgrade
+
+User feedback: the sculpted mannequin still wasn't good enough — wanted
+a fully prebuilt/sourced human model like a real3d.com-style base mesh.
+Tried free3d.com's linked model directly: blocked by DataDome anti-bot
+protection for automated requests on both my side and the user's own
+browser. Found and used instead: **Blender Studio's official "Human Base
+Meshes" bundle** (blender.org, CC0) — `GEO-body_male_realistic`, a full
+photorealistic male body with real separate eye objects, same library
+Blender's own production studio built.
+
+- Installed two community Claude Code skill packs per user request:
+  `kevinbadi/blender-skills` (copied into `.claude/skills/`) and
+  `freshtechbro/claudedesignskills` (added as a plugin marketplace,
+  installed the `blender-web-pipeline` and `threejs-webgl` plugins).
+- Fixed a real bug: the imported object name `realistic_body_male`
+  resolved to an empty/camera (an auto-generated preview-render rig),
+  not the actual mesh — the real geometry is `GEO-body_male_realistic`.
+- Fixed a real bug: a Multires modifier left at sculpting level 3
+  produced a 42MB export; lowered to level 1 for a visually identical
+  4MB result.
+- Fixed a real bug: the glasses' hinge point (sized for the previous,
+  smaller sculpted head) sat 0.3-1.5cm inside this head's actual
+  surface — verified via direct vertex sampling, not guesswork — fixed
+  by scaling the glasses+hardware assembly ~30% around the eye-level
+  center.
+- Fixed a real bug: Three.js's GLTFLoader strips dots from node names
+  entirely (`GEO-body_male_realistic.eye.R` arrives as
+  `GEO-body_male_realisticeyeR`) — confirmed by direct scene-graph
+  traversal rather than assuming the glTF JSON names carry through
+  unchanged.
+- Fixed a real bug: the eyelid overlay planes were backwards — visible
+  (covering the eye) when the state machine said "open," invisible when
+  "closed." A default `PlaneGeometry` faces the camera at `rotation.x=0`
+  and goes edge-on near 90°, the opposite of what the open/closed values
+  needed; fixed by baking a +90° rotation into the geometry so the
+  mapping flips.
+- The real head has a real nose, so the artificial nose-bump workaround
+  from the sculpted-mannequin build was removed as no longer needed.

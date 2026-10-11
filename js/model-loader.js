@@ -23,16 +23,18 @@ VigiLens.loadModel = function loadModel(onLoad, onError) {
       const find = (name) => root.getObjectByName(name);
       const parts = {
         root,
-        head: find('MannequinHead'),
-        neck: find('MannequinNeck'),
-        torso: find('MannequinTorso'),
+        body: find('GEO-body_male_realistic'),
+        // Three.js's GLTFLoader strips dots from node names entirely
+        // (confirmed via direct scene traversal), so the real glTF names
+        // "GEO-body_male_realistic.eye.R"/".eye.L" arrive here as these.
+        eyeRight: find('GEO-body_male_realisticeyeR'),
+        eyeLeft: find('GEO-body_male_realisticeyeL'),
         glasses: find('round_spectacles'),
         irPod: find('VigiLensIRPod'),
         led: find('VigiLensStatusLED'),
         templeRight: find('VigiLensTempleRight'),
         templeLeft: find('VigiLensTempleLeft'),
         vibrationMotor: find('VigiLensVibrationMotor'),
-        noseBridge: find('VigiLensNoseBridge'),
         usbPort: find('VigiLensUSBPort'),
         gaugeDots: [0, 1, 2, 3].map((i) => find(`VigiLensGaugeDot${i}`)),
       };

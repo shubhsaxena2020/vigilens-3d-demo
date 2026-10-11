@@ -20,7 +20,8 @@ from `VigiLens.loadModel()`'s callback, resolved by GLB object name.
 | `leftEyelid`/`rightEyelid` (`js/main.js`, procedural overlay — the real glasses asset has no eyes behind it) | The rider's own eye | html `.eye-shape`/`.eye-closed` CSS states | Opens/closes per step, matching the source's own eye-state simulation |
 | `parts.glasses` (GLB object `round_spectacles`) | The VigiLens glasses frame and lenses | Real CC0 asset ("Round Spectacles" by Sean Buckley, Poly Haven), surgically edited — see `3D-SCENE-DESIGN.md` | Real sourced lens/rim geometry, not a procedural box |
 | `parts.noseBridge` (GLB object `VigiLensNoseBridge`) | n/a — structural support only | Added so the real glasses asset has something to physically rest against | Not a VigiLens component; a modeling necessity |
-| Mannequin bust (GLB objects `MannequinHead`/`Neck`/`Torso`) | The rider wearing the device | n/a — concept styling, sculpted in Blender, not a sourced technical claim | Gives judges a free-rotating view of how the device sits on a wearer, unlike the source file's flat SVG side-view |
+| `parts.body` (GLB object `GEO-body_male_realistic`) | The rider wearing the device | Real CC0 asset: Blender Studio "Human Base Meshes" bundle, blender.org | Gives judges a free-rotating view of how the device sits on a real human body, unlike the source file's flat SVG side-view |
+| `parts.eyeRight`/`parts.eyeLeft` (GLB objects, real anatomical eyes) | The rider's own eyes | Real CC0 asset (same bundle) | Used to precisely position the eyelid overlays and the glasses fit — not guessed coordinates |
 
 Cost table, team roster, and market-problem framing (accident
 statistics, target use cases) live in the pptx and are not represented

@@ -23,10 +23,18 @@ function syncCaption() {
   lastSyncedIndex = idx;
 }
 
-function makeEyelid(localOffsetX, glassesCenter) {
-  const lid = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.018), eyelidMat);
-  lid.position.set(glassesCenter.x + localOffsetX, glassesCenter.y + 0.004, glassesCenter.z);
-  lid.rotation.x = -0.15;
+function makeEyelid(eyePos) {
+  // The state machine sets mesh.rotation.x to 0 (open) or -1.4 (closed).
+  // A plain PlaneGeometry faces the camera at rotation.x=0 (face-on,
+  // fully visible) and goes edge-on near +-90 degrees — backwards from
+  // what we want (open eye = invisible, showing the real eye beneath;
+  // closed = a visible patch covering it). Baking a +90 degree rotation
+  // into the geometry flips the mapping: 0 (open) -> ~edge-on/invisible,
+  // -1.4 (closed) -> ~face-on/visible.
+  const geo = new THREE.PlaneGeometry(0.035, 0.022);
+  geo.rotateX(Math.PI / 2);
+  const lid = new THREE.Mesh(geo, eyelidMat);
+  lid.position.set(eyePos.x, eyePos.y, eyePos.z + 0.012);
   return lid;
 }
 
@@ -34,42 +42,43 @@ VigiLens.loadModel((parts) => {
   model = parts;
   scene.add(parts.root);
 
-  // Re-target the camera/controls precisely on the loaded model's actual
-  // bounding box, rather than trusting a hand-guessed Blender->glTF axis
-  // conversion — robust regardless of the exact coordinate mapping. The
-  // orbit target is the head (the natural focal point), but the camera
-  // DISTANCE is sized off the full model's extent — the temple module and
-  // glasses reach noticeably further out than the head alone, and framing
-  // by head size only left them looming oversized in the first pass.
-  const headBox = new THREE.Box3().setFromObject(parts.head);
-  const headCenter = headBox.getCenter(new THREE.Vector3());
-  const headSize = headBox.getSize(new THREE.Vector3());
-  const headRadius = Math.max(headSize.x, headSize.y, headSize.z) / 2;
+  // The body is now a full ~1.7m standing figure (real Blender Studio human
+  // base mesh), not just a bust — framing off its whole bounding box would
+  // push the camera back to fit the feet and leave the face tiny. Instead,
+  // target the head using the real eye objects' midpoint (now that we have
+  // actual anatomical eyes, not a guessed position), and size the camera
+  // distance off the glasses+hardware cluster, which is what the demo is
+  // actually about.
+  const eyeRightPos = new THREE.Vector3();
+  const eyeLeftPos = new THREE.Vector3();
+  parts.eyeRight.getWorldPosition(eyeRightPos);
+  parts.eyeLeft.getWorldPosition(eyeLeftPos);
+  const headCenter = eyeRightPos.clone().add(eyeLeftPos).multiplyScalar(0.5);
 
-  const fullBox = new THREE.Box3().setFromObject(parts.root);
-  const fullSize = fullBox.getSize(new THREE.Vector3());
-  const fullRadius = Math.max(fullSize.x, fullSize.y, fullSize.z) / 2;
+  const deviceBox = new THREE.Box3()
+    .setFromObject(parts.glasses)
+    .expandByObject(parts.templeRight)
+    .expandByObject(parts.templeLeft);
+  const deviceSize = deviceBox.getSize(new THREE.Vector3());
+  const deviceRadius = Math.max(deviceSize.x, deviceSize.y, deviceSize.z) / 2;
 
   controls.target.copy(headCenter);
-  camera.position.set(headCenter.x, headCenter.y, headCenter.z + fullRadius * 2.6);
-  controls.minDistance = headRadius * 1.8;
-  controls.maxDistance = fullRadius * 8;
+  camera.position.set(headCenter.x, headCenter.y, headCenter.z + deviceRadius * 6.5);
+  controls.minDistance = deviceRadius * 3;
+  controls.maxDistance = deviceRadius * 16;
   controls.update();
 
   // Eyelid overlays: the real glasses geometry has no eyes behind it, so we
-  // add two small flesh-toned planes positioned at the glasses' actual
-  // lens centers (read from its own bounding box, not hardcoded numbers).
-  const glassesBox = new THREE.Box3().setFromObject(parts.glasses);
-  const glassesCenter = glassesBox.getCenter(new THREE.Vector3());
-  const lensSpacing = glassesBox.getSize(new THREE.Vector3()).x * 0.28;
-  leftEyelid = makeEyelid(-lensSpacing, glassesCenter);
-  rightEyelid = makeEyelid(lensSpacing, glassesCenter);
+  // add two small flesh-toned planes positioned directly over the real eye
+  // objects' actual world positions.
+  leftEyelid = makeEyelid(eyeLeftPos);
+  rightEyelid = makeEyelid(eyeRightPos);
   scene.add(leftEyelid, rightEyelid);
 
   // Position the floating phone near the head, scaled to this real-world
   // meter scene (its own group already holds its local geometry).
-  phoneGroup.position.set(headCenter.x + headRadius * 4, headCenter.y + headRadius * 0.5, headCenter.z);
-  phoneGroup.scale.setScalar(headRadius * 3);
+  phoneGroup.position.set(headCenter.x + deviceRadius * 2.2, headCenter.y + deviceRadius * 0.5, headCenter.z - deviceRadius * 1.5);
+  phoneGroup.scale.setScalar(deviceRadius * 2.4);
 
   stateMachine = VigiLens.createStateMachine({
     leftEyelid,
@@ -100,7 +109,7 @@ VigiLens.loadModel((parts) => {
 }, (err) => {
   console.error('Failed to load VigiLens model:', err);
   const notice = document.getElementById('loadingNotice');
-  if (notice) notice.textContent = 'Failed to load the 3D model. Check that assets/vigilens-head.glb exists.';
+  if (notice) notice.textContent = 'Failed to load the 3D model. Check that js/model-data.js was generated correctly.';
 });
 
 function wireControls() {

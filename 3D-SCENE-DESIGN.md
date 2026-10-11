@@ -2,27 +2,90 @@
 
 ## Revision history
 
-The first build used fully procedural Three.js primitives (a capsule
-torso, box-frame glasses) with no external assets, chosen for build
-reliability. User feedback on that build was blunt: it looked "ugly,"
-like a bowling pin. The build was redone in Blender with a real sourced
-glasses asset and a properly sculpted (not primitive-capsule) mannequin
-bust — this document describes the current, second build.
+1. **Procedural primitives** (capsule torso, box-frame glasses), no
+   external assets. User feedback: "ugly," like a bowling pin.
+2. **Sculpted mannequin + real glasses**: a hand-sculpted (bevel+subsurf)
+   Blender bust paired with a real CC0 glasses asset from Poly Haven.
+   Still not good enough — user asked for a fully prebuilt/sourced human
+   body, not something built by hand at all.
+3. **Current build**: both the body *and* the glasses are now real,
+   officially-sourced assets — see below.
 
-## Why not a fully real/downloaded mannequin too
+## The mannequin is now a real, official asset
 
-The ideal would have been a real mannequin *and* real glasses both
-sourced from an asset marketplace. In practice: Sketchfab signup was
-broken for the user (email verification/CAPTCHA failure, OAuth declined),
-Poly Pizza needs the same kind of account-gated API key, Hyper3D Rodin's
-shared free trial was out of balance, and Hunyuan3D/Tripo need paid
-credentials this project doesn't have. Poly Haven was the one
-zero-auth, zero-cost option — and it has real glasses assets but no
-plain neutral mannequin (its library skews decorative/weathered art
-props: marble busts, antique animal-head sculptures, nothing like a
-store-display dummy). So: real sourced glasses, properly *sculpted*
-(not primitive) mannequin. The full research trail, including what was
-checked and rejected, is in
+**`GEO-body_male_realistic` from Blender Studio's "Human Base Meshes"
+bundle** — https://www.blender.org/download/demo-files/, CC0, downloaded
+directly from `mirror.blender.org` (the `blender.org` page itself serves
+an HTML "Thanks!" interstitial, not the file directly; the real `.zip` is
+linked from that page). This is the same base-mesh library Blender's own
+official production studio built and uses — full anatomical detail (real
+ears, nose, eyes as separate objects, musculature), not a stylized
+placeholder.
+
+Two real bugs surfaced getting this into the scene, both caught by
+verifying rather than trusting the first result:
+- The object initially resolved to an empty/camera (`realistic_body_male`,
+  a preview-render rig the asset library auto-generates) instead of the
+  actual mesh (`GEO-body_male_realistic`) — a naming collision in the
+  bundle's own object list.
+- The imported mesh had a **Multires modifier** left at its sculpting
+  level (3 of 3), which exports the fully-subdivided high-density sculpt
+  data — this alone produced a 42MB GLB. Lowered to level 1 before
+  export: a visually identical result at 4MB.
+
+The real head comes with real anatomy, including a real nose — so the
+artificial nose-bump workaround from the previous build (added to give
+the old primitive-sphere head something for the glasses to rest against)
+is no longer needed and was removed.
+
+## The glasses: still the real CC0 asset from the previous build
+
+**"Round Spectacles" by Sean Buckley, Poly Haven, CC0** —
+https://polyhaven.com/a/round_spectacles. Unchanged from the prior
+build: vintage curly cable temples cut away, replaced with a custom
+temple/electronics module (the rim/lens is 100% the original real asset
+geometry). Full detail in the "Why not a fully real/downloaded mannequin
+too" research trail below, which explains why Sketchfab/Poly Pizza/
+Hyper3D weren't viable sources at the time.
+
+## Fitting real assets to each other: no guessed numbers
+
+With both body and glasses now real (not hand-built to match each
+other), the fit had to be computed from each asset's actual geometry,
+not assumed:
+- The real head's two eye objects (separate meshes in the bundle) gave
+  exact eye-level height and inter-eye spacing (6.59cm — close to the
+  real average adult male pupillary distance of ~6.3cm, confirming the
+  asset's proportions are genuinely realistic).
+- The glasses' hinge point, built for a different/smaller head, was
+  initially 0.3–1.5cm *inside* this head's actual surface at temple
+  height (verified by sampling the head mesh's own vertices in that
+  region, not estimated). Fixed by scaling the whole glasses+hardware
+  assembly up ~30% around the eye-level center — a real-world "these
+  frames run small for this face" adjustment, not a geometry hack.
+- A deceptive debugging step worth recording: an early check made the
+  temple module look absurdly oversized relative to the head. The real
+  cause was the camera being very close with a short focal length,
+  producing strong perspective foreshortening — confirmed by re-rendering
+  from further away with a longer lens, which showed correct proportions.
+  Second false alarm of this kind in the project (see `KNOWN-ISSUES.md`)
+  — worth defaulting to a distant, long-lens render whenever a Blender
+  proportion looks obviously wrong, before assuming it's a real bug.
+
+## Why not a fully real/downloaded mannequin too (historical — resolved above)
+
+This section describes the situation during build #2, before the
+Blender Studio bundle was found. The ideal would have been a real
+mannequin *and* real glasses both sourced from an asset marketplace. In
+practice: Sketchfab signup was broken for the user (email verification/
+CAPTCHA failure, OAuth declined), Poly Pizza needs the same kind of
+account-gated API key, Hyper3D Rodin's shared free trial was out of
+balance, Hunyuan3D/Tripo need paid credentials, and free3d.com's
+download endpoint is blocked by DataDome anti-bot protection for
+automated requests specifically. Poly Haven was the one zero-auth,
+zero-cost option working at the time — and it has real glasses assets
+but no plain neutral mannequin. The full research trail, including what
+was checked and rejected, is in
 `docs/superpowers/plans/2026-10-10-asset-sourcing-research.md` and the
 Antigravity report it's built from.
 
