@@ -285,10 +285,9 @@ VigiLens.loadModel((parts) => {
   rightEyelid = makeEyelid(eyeRightPos);
   scene.add(leftEyelid, rightEyelid);
 
-  // Position the floating phone at a natural "held out to the side"
-  // distance and height — its own geometry (js/device.js) is already
-  // built to real phone dimensions (8cm x 16cm), no rescaling needed.
-  phoneGroup.position.set(headCenter.x + 0.22, headCenter.y - 0.1, headCenter.z - 0.03);
+  // Keep the full-size phone to the side and below the eye line so its
+  // silhouette stays separate from the glasses as the camera orbits.
+  phoneGroup.position.set(headCenter.x + 0.2, headCenter.y - 0.23, headCenter.z + 0.06);
 
   stateMachine = VigiLens.createStateMachine({
     leftEyelid,
