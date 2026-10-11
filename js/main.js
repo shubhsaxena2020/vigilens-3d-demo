@@ -38,9 +38,75 @@ function makeEyelid(eyePos) {
   return lid;
 }
 
+// Sets an object's real-world bounding-box size by deriving its true
+// unscaled base size from the CURRENT measured box and CURRENT scale
+// (robust regardless of how the object's scale got to its present value,
+// which matters here since a couple of hardware parts came out of the
+// Blender/export pipeline at wildly wrong absolute sizes).
+function setRealSize(obj, targetX, targetY, targetZ) {
+  const box = new THREE.Box3().setFromObject(obj);
+  const current = box.getSize(new THREE.Vector3());
+  const base = new THREE.Vector3(
+    current.x / (obj.scale.x || 1),
+    current.y / (obj.scale.y || 1),
+    current.z / (obj.scale.z || 1)
+  );
+  obj.scale.set(targetX / base.x, targetY / base.y, targetZ / base.z);
+}
+
+// Real-world measurements, in meters, used to correct the hardware's
+// scale and layout after the first pass came out badly oversized (a
+// 5.85cm-thick temple module — thicker than a human ear is wide):
+//   - A chunky "smart glasses" temple (e.g. Ray-Ban Meta) runs about
+//     12-13cm long and 1.0-1.5cm thick/tall, not 5.85cm.
+//   - A plain eyeglass temple arm is 3-5mm thick.
+//   - A coin vibration motor is ~8-10mm diameter, ~3mm thick.
+//   - A standard 3mm/5mm indicator LED is 3-5mm across.
+//   - A USB-C port opening is about 9mm x 3mm.
+//   - A phone (e.g. a typical smartphone) is about 7cm x 14.5cm x 0.8cm.
+function calibrateDeviceHardware(parts) {
+  // Anchor every measurement to the glasses' own real geometry (its
+  // rearmost point = the hinge) rather than a hardcoded world position,
+  // so this stays correct even if the glasses move/scale again later.
+  const glassesBox = new THREE.Box3().setFromObject(parts.glasses);
+  const hingeZ = glassesBox.max.z;
+  const hingeX = parts.templeRight.position.x; // already correctly flush with the head surface
+  const hingeY = parts.templeRight.position.y;
+
+  const TEMPLE_LEN = 0.12;
+  const RIGHT_THICK = 0.012;
+  const LEFT_THICK_X = 0.004;
+  const LEFT_THICK_Y = 0.005;
+
+  setRealSize(parts.templeRight, RIGHT_THICK, RIGHT_THICK, TEMPLE_LEN);
+  parts.templeRight.position.set(hingeX, hingeY, hingeZ + TEMPLE_LEN / 2);
+
+  setRealSize(parts.templeLeft, LEFT_THICK_X, LEFT_THICK_Y, TEMPLE_LEN);
+  parts.templeLeft.position.set(-hingeX, hingeY, hingeZ + TEMPLE_LEN / 2);
+
+  setRealSize(parts.irPod, 0.006, 0.004, 0.004);
+
+  setRealSize(parts.led, 0.004, 0.004, 0.004);
+  parts.led.position.set(hingeX, hingeY + RIGHT_THICK / 2 + 0.001, hingeZ + 0.012);
+
+  setRealSize(parts.vibrationMotor, 0.009, 0.009, 0.003);
+  parts.vibrationMotor.position.set(hingeX, hingeY - RIGHT_THICK / 2 - 0.0015, hingeZ + TEMPLE_LEN * 0.5);
+
+  setRealSize(parts.usbPort, 0.009, 0.003, 0.007);
+  parts.usbPort.position.set(hingeX, hingeY, hingeZ + TEMPLE_LEN - 0.005);
+
+  // 4-dot battery gauge, tiny and clustered along the top of the now-thin temple
+  parts.gaugeDots.forEach((dot, i) => {
+    if (!dot) return;
+    setRealSize(dot, 0.0025, 0.0025, 0.0025);
+    dot.position.set(hingeX, hingeY + RIGHT_THICK / 2 + 0.001, hingeZ + 0.03 + i * 0.016);
+  });
+}
+
 VigiLens.loadModel((parts) => {
   model = parts;
   scene.add(parts.root);
+  calibrateDeviceHardware(parts);
 
   // The body is now a full ~1.7m standing figure (real Blender Studio human
   // base mesh), not just a bust — framing off its whole bounding box would
@@ -55,17 +121,17 @@ VigiLens.loadModel((parts) => {
   parts.eyeLeft.getWorldPosition(eyeLeftPos);
   const headCenter = eyeRightPos.clone().add(eyeLeftPos).multiplyScalar(0.5);
 
-  const deviceBox = new THREE.Box3()
-    .setFromObject(parts.glasses)
-    .expandByObject(parts.templeRight)
-    .expandByObject(parts.templeLeft);
-  const deviceSize = deviceBox.getSize(new THREE.Vector3());
-  const deviceRadius = Math.max(deviceSize.x, deviceSize.y, deviceSize.z) / 2;
+  // Camera framing anchored to the glasses' own real width (~17cm rim to
+  // rim) rather than the hardware cluster — now that the temple is a
+  // realistic 1.2cm thick, sizing off it would put the camera too close.
+  // A real human head is roughly 2x the glasses' own width across.
+  const glassesWidth = new THREE.Box3().setFromObject(parts.glasses).getSize(new THREE.Vector3()).x;
+  const headRadius = glassesWidth; // ~0.17m, a reasonable head-width proxy
 
   controls.target.copy(headCenter);
-  camera.position.set(headCenter.x, headCenter.y, headCenter.z + deviceRadius * 6.5);
-  controls.minDistance = deviceRadius * 3;
-  controls.maxDistance = deviceRadius * 16;
+  camera.position.set(headCenter.x, headCenter.y, headCenter.z + headRadius * 2.6);
+  controls.minDistance = headRadius * 1.2;
+  controls.maxDistance = headRadius * 10;
   controls.update();
 
   // Eyelid overlays: the real glasses geometry has no eyes behind it, so we
@@ -75,10 +141,10 @@ VigiLens.loadModel((parts) => {
   rightEyelid = makeEyelid(eyeRightPos);
   scene.add(leftEyelid, rightEyelid);
 
-  // Position the floating phone near the head, scaled to this real-world
-  // meter scene (its own group already holds its local geometry).
-  phoneGroup.position.set(headCenter.x + deviceRadius * 2.2, headCenter.y + deviceRadius * 0.5, headCenter.z - deviceRadius * 1.5);
-  phoneGroup.scale.setScalar(deviceRadius * 2.4);
+  // Position the floating phone at a natural "held out to the side"
+  // distance and height — its own geometry (js/device.js) is already
+  // built to real phone dimensions (8cm x 16cm), no rescaling needed.
+  phoneGroup.position.set(headCenter.x + 0.22, headCenter.y - 0.1, headCenter.z - 0.03);
 
   stateMachine = VigiLens.createStateMachine({
     leftEyelid,
